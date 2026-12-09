@@ -23,4 +23,4 @@ const snap=()=>JSON.stringify({k:'peers',list:[...wss.clients].filter(c=>c.ready
 setInterval(()=>{if(!dirtyT)return;dirtyT=false;const s=snap();for(const c of wss.clients)if(c.t)send(c,s)},100);
 setInterval(()=>{if(!dirtyS)return;dirtyS=false;const s=snap();for(const c of wss.clients)if(!c.t)send(c,s)},1500);
 setInterval(()=>{for(const c of wss.clients){if(!c.alive){c.terminate();continue}c.alive=false;c.ping()}},25000);
-srv.listen(PORT,()=>console.log('Drag Quiz running on port '+PORT));
+srv.listen(PORT,()=>console.log('CrazyCornerCrowd running on port '+PORT));
