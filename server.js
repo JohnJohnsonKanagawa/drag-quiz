@@ -5,7 +5,7 @@ const page=fs.readFileSync(path.join(__dirname,'index.html'));
 const srv=http.createServer((q,r)=>{
   if(q.url==='/health'){r.end('ok');return}
   r.writeHead(200,{'content-type':'text/html; charset=utf-8'});r.end(page)});
-const wss=new WebSocketServer({server:srv,maxPayload:16384});
+const wss=new WebSocketServer({server:srv,maxPayload:1048576});
 let n=0,lastSt=null,dirtyT=false,dirtyS=false;
 const send=(w,o)=>{if(w.readyState===1)w.send(typeof o==='string'?o:JSON.stringify(o))};
 wss.on('connection',ws=>{
