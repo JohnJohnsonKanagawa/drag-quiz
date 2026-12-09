@@ -56,6 +56,7 @@ button.sm{padding:6px 11px;font-size:.85rem;border-radius:9px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .filebox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .pill{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);font-weight:700;font-size:.92rem;box-shadow:0 3px 10px rgba(0,0,0,.04)}
+.pill-btn{padding:6px 11px;border-radius:999px;font-size:.95rem;line-height:1}
 .dot{width:13px;height:13px;border-radius:50%;display:inline-block;flex-shrink:0}
 
 /* Student Pizzazz */
@@ -85,6 +86,18 @@ button.sm{padding:6px 11px;font-size:.85rem;border-radius:9px}
 <canvas id="fx"></canvas>
 <div id="boot" class="wrap mut">Connecting…</div>
 
+<div id="tauth" class="wrap" hidden>
+  <div class="card hero">
+    <div class="badge">TEACHER LOGIN</div>
+    <h1>Host a Game</h1>
+    <form id="tform">
+      <input id="tpw" type="password" placeholder="Enter teacher password" autocomplete="current-password" style="font-size:1.1rem;text-align:center;letter-spacing:.12em">
+      <button type="submit" class="pri">Unlock Dashboard</button>
+    </form>
+    <p id="tmsg" style="color:var(--bad);font-weight:700;margin-bottom:0"></p>
+  </div>
+</div>
+
 <div id="tv" hidden><div class="tgrid"><div class="fw"><canvas id="tc"></canvas></div><div id="tp" class="card"></div></div></div>
 
 <div id="sj" class="wrap" hidden>
@@ -104,7 +117,10 @@ button.sm{padding:6px 11px;font-size:.85rem;border-radius:9px}
 <div id="sp" class="wrap" hidden>
   <div class="top">
     <div class="pill"><span id="sdot" class="dot"></span><b id="sn"></b></div>
-    <div class="pill" id="scpill">⭐ <span id="ss">0</span></div>
+    <div style="display:flex;align-items:center;gap:6px">
+      <div class="pill" id="scpill">⭐ <span id="ss">0</span></div>
+      <button id="sndbtn" type="button" class="pill-btn" title="Toggle sound">🔊</button>
+    </div>
   </div>
   <div class="qcard">
     <div class="qnum" id="sqnum">LOBBY</div>
@@ -125,12 +141,53 @@ let room=null,isT=false,S={ph:'lobby',qi:0,q:null,ans:null,rem:0,ban:[],roster:[
 let QS=[],tEnd=0,lockSnap=null,sel=null,inspectPlayer=null,tr={},disp={},lastBalls=[],hb=0;
 let cfg={url:location.origin+'/',secs:20,maxQ:0,ros:'',qs:SAMPLE,vis:'anon'};
 let myName=null,me={x:.5,y:.5},meVel={vx:0,vy:0},meTrail=[],recv=0,lastKey='',rlKey='',lastRevKey='',lastScore=0;
+let lastHoverZ=-1,lastZoneSndAt=0,lastTickSec=-1,lastPhaseSnd='';
 const clamp=v=>Math.min(1,Math.max(0,+v||0));
 const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return h};
 const col=n=>'hsl('+hue(n)+' 76% 52%)';
 const rad=n=>Math.max(.017,Math.min(.048,.052-n*.00068));
 function zone(x,y,n){if(Math.hypot(x-.5,y-.5)<.1)return -1;if(n==2)return x<.5?0:1;const z=(y<.5?0:2)+(x<.5?0:1);return z<n?z:-1}
 function wrap(c,t,x,y,mw,lh){const u=/\s/.test(t)?t.split(/(?<=\s)/):[...t];let l='',L=[];for(const p of u){if(l&&c.measureText(l+p).width>mw){L.push(l);l=p}else l+=p}L.push(l);L.slice(0,3).forEach((s,i)=>c.fillText(s.trim(),x,y+i*lh))}
+
+/* ---------- Web Audio Sound FX (Student Screen) ---------- */
+let actx=null,muted=false;
+try{muted=localStorage.getItem('dq_mute')==='1'}catch(e){}
+function unlockAudio(){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return null;
+  if(!actx)actx=new AC();
+  if(actx.state==='suspended')actx.resume().catch(()=>{});
+  return actx;
+}
+function tone(freq,dur,type='sine',vol=.14,delay=0,slideTo=null){
+  if(muted)return;
+  const ctx=unlockAudio();if(!ctx)return;
+  const t0=ctx.currentTime+delay;
+  const osc=ctx.createOscillator(),g=ctx.createGain();
+  osc.type=type;
+  osc.frequency.setValueAtTime(freq,t0);
+  if(slideTo)osc.frequency.exponentialRampToValueAtTime(slideTo,t0+dur);
+  g.gain.setValueAtTime(.0001,t0);
+  g.gain.exponentialRampToValueAtTime(vol,t0+.015);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  osc.connect(g);g.connect(ctx.destination);
+  osc.start(t0);osc.stop(t0+dur+.02);
+}
+const SFX={
+  pop(){tone(340,.13,'sine',.16,0,660)},
+  zone(z){
+    const now=Date.now();if(now-lastZoneSndAt<90)return;lastZoneSndAt=now;
+    const notes=[523.25,659.25,783.99,987.77];
+    if(z>=0&&notes[z])tone(notes[z],.09,'triangle',.11,0,notes[z]*1.04);
+    else tone(330,.07,'sine',.06);
+  },
+  tick(urgent){tone(urgent?960:720,.045,'triangle',urgent?.11:.06)},
+  lock(){tone(260,.09,'square',.1,0,170);tone(170,.12,'triangle',.13,.06)},
+  correct(){[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,.16,'triangle',.16,i*.07))},
+  wrong(){tone(311.13,.16,'sawtooth',.09,0,260);tone(233.08,.26,'sawtooth',.09,.13,195)},
+  fanfare(){[523.25,659.25,783.99,1046.5,1318.5].forEach((f,i)=>tone(f,i===4?.42:.14,'triangle',.16,i*.085))}
+};
+function syncMuteBtn(){const b=$('#sndbtn');if(b)b.textContent=muted?'🔇':'🔊'}
 
 /* ---------- Confetti FX ---------- */
 let particles=[];
@@ -192,7 +249,6 @@ function drawField(cv,balls,o){
   const x=b.dx*w,y=(b.dy-(b.up||0))*w;
   const vx=b.vx||0,vy=b.vy||0,spd=Math.hypot(vx,vy);
   const sq=b.sq||0;
-  // Squishy stretch along velocity or neighbor compression
   const stretch=1+Math.min(.32,spd*9)-Math.min(.18,sq*.28);
   const perp=1/Math.sqrt(Math.max(.55,stretch));
   const ang=spd>1e-4?Math.atan2(vy,vx):(b.sqAng||0);
@@ -204,7 +260,6 @@ function drawField(cv,balls,o){
   c.fillStyle=b.col;
   c.beginPath();c.ellipse(0,0,R*stretch,R*perp,0,0,Math.PI*2);c.fill();
 
-  // Cute glossy highlight for squishy jelly look
   c.fillStyle='rgba(255,255,255,0.34)';
   c.beginPath();c.ellipse(-R*.22*stretch,-R*.28*perp,R*.32*stretch,R*.16*perp,-.3,0,Math.PI*2);c.fill();
 
@@ -238,10 +293,8 @@ function parseExcelFile(file,cb){
         if(!r||!r.length)continue;
         const c0=String(r[0]??'').trim();
         const c1=String(r[1]??'').trim();
-        // Skip version / header rows
         if(!c1||c0.startsWith('v1.')||c0==='問題形式'||c1==='問題'||c1.toLowerCase()==='question')continue;
         const clean=v=>String(v??'').replace(/\r?\n+/g,' ').trim();
-        // Format A: Your attached Excel template (問題形式 | 問題 | 解答必須 | 配点 | 正解の選択肢 | 解説 | 選択肢1..4)
         const corrNum=parseInt(r[4],10);
         const choicesA=[r[6],r[7],r[8],r[9]].map(clean).filter(Boolean);
         if(corrNum>=1&&corrNum<=choicesA.length&&choicesA.length>=2){
@@ -252,7 +305,6 @@ function parseExcelFile(file,cb){
           out.push(block.join('\n'));
           continue;
         }
-        // Format B fallback: [Question, CorrectNum(1-4), Choice1, Choice2, Choice3, Choice4, Explanation?]
         const corrB=parseInt(r[1],10);
         const choicesB=[r[2],r[3],r[4],r[5]].map(clean).filter(Boolean);
         if(corrB>=1&&corrB<=choicesB.length&&choicesB.length>=2){
@@ -399,7 +451,6 @@ function tFrame(t){
    d.vx=nx-d.x;d.vy=ny-d.y;d.x=nx;d.y=ny;
    s.dx=d.x;s.dy=d.y;s.vx=d.vx;s.vy=d.vy;s.sq=0;s.sqAng=0;
  }
- // Soft squishy partial-overlap solver (allows balls to crowd to 1.15*r instead of 2.0*r)
  const minSep=1.15*r;
  for(let k=0;k<3;k++)for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
    const a=list[i],b=list[j];
@@ -415,7 +466,6 @@ function tFrame(t){
  }
  const hidden=ph==='think'&&cfg.vis==='hide',anon=ph==='think'&&cfg.vis==='anon',c=S.ans?S.ans.c:null;
  const balls=hidden?[]:list.map((s,i)=>{const o={n:s.n,dx:clamp(s.dx),dy:clamp(s.dy),vx:s.vx,vy:s.vy,sq:s.sq,sqAng:s.sqAng,col:anon?'#8b93a1':col(s.n),label:!anon,sel:s.n===sel};if(ph==='rev'){const ok=s.z===c;o.a=ok?1:.25;if(ok)o.up=Math.abs(Math.sin(t/170+i))*.03}return o});
- // Bring selected ball to front
  balls.sort((a,b)=>(a.sel?1:0)-(b.sel?1:0));
  lastBalls=balls;
  drawField($('#tc'),balls,{q:S.q,r,hi:ph==='rev'?c:null,names:!anon,trails:ph==='lock'||ph==='rev',overlapAlpha:.9,msg:ph==='end'?'Thanks for playing!':'Waiting for players to join…'});
@@ -424,12 +474,18 @@ function tFrame(t){
 /* ---------- Student ---------- */
 function setP(){room.presence({n:myName,s:1,x:me.x,y:me.y})}
 function taken(n){return room.peers().some(p=>!p.isMe&&p.presence.s===1&&p.presence.n===n)}
-function join(n,auto){n=(n||'').trim().slice(0,14);if(!n)return;if(!auto&&taken(n)){$('#jm').textContent='That name is already in use.';return}myName=n;try{localStorage.setItem('kc_name',n)}catch(e){}setP();sSync()}
+function join(n,auto){
+  n=(n||'').trim().slice(0,14);if(!n)return;
+  if(!auto&&taken(n)){$('#jm').textContent='That name is already in use.';return}
+  myName=n;try{localStorage.setItem('kc_name',n)}catch(e){}
+  if(!auto){unlockAudio();SFX.pop()}
+  syncMuteBtn();setP();sSync();
+}
 function leave(msg){myName=null;room.presence({s:null,n:null});$('#jm').textContent=msg||'';sSync()}
 function sSync(){
  if(myName&&S.ban.includes(myName))leave('You were removed by the teacher.');
  const key=S.qi+':'+S.ph;
- if(myName&&S.ph==='think'&&key!==lastKey){me={x:.5,y:.5};meVel={vx:0,vy:0};meTrail=[];setP()}
+ if(myName&&S.ph==='think'&&key!==lastKey){me={x:.5,y:.5};meVel={vx:0,vy:0};meTrail=[];lastHoverZ=-1;lastTickSec=-1;setP();SFX.pop()}
  lastKey=key;
  $('#sj').hidden=!!myName;$('#sp').hidden=!myName;
  const rk=JSON.stringify(S.roster)+room.peers().length;
@@ -457,6 +513,7 @@ function sUpdate(){
    $('#stm').textContent=secLeft+'s left';
    const pct=Math.min(100,Math.max(0,(left/Math.max(left,totalMs))*100));
    const bar=$('#stbar');bar.style.width=pct+'%';bar.className='tbar'+(secLeft<=5?' warn':'');
+   if(secLeft>0&&secLeft<=5&&secLeft!==lastTickSec){lastTickSec=secLeft;SFX.tick(secLeft<=3)}
  }else $('#stm').textContent='';
 
  const v=S.res[myName];let m='',bcls='status-banner';
@@ -465,18 +522,27 @@ function sUpdate(){
    const z=S.q?zone(me.x,me.y,S.q.o.length):-1;
    m=z>=0?'Aiming at '+LET[z]+': '+S.q.o[z]:'Drag your ball onto your answer!';
  }
- if(ph==='lock')m='🔒 Locked in! Eyes on the board…';
+ if(ph==='lock'){
+   m='🔒 Locked in! Eyes on the board…';
+   const lk='lock:'+S.qi;if(lastPhaseSnd!==lk){lastPhaseSnd=lk;SFX.lock()}
+ }
  if(ph==='rev'){
    const ok=v&1;
    if(v==null)m='No answer recorded.';
    else if(ok){m='🎉 Correct! +1 pt';bcls+=' ok'}
    else{m='Not this time! Answer: '+LET[S.ans.c]+' ('+S.q.o[S.ans.c]+')';bcls+=' bad'}
    const revKey=S.qi+':'+v;
-   if(revKey!==lastRevKey){lastRevKey=revKey;if(ok)burstConfetti()}
+   if(revKey!==lastRevKey){
+     lastRevKey=revKey;
+     if(v!=null){if(ok){burstConfetti();SFX.correct()}else SFX.wrong()}
+   }
  }
  if(ph==='end'){
    m='🏆 Final Score: '+scNow+' / '+S.n;bcls+=' ok';
-   if(lastRevKey!=='end'){lastRevKey='end';if(scNow>0)burstConfetti()}
+   if(lastRevKey!=='end'){
+     lastRevKey='end';
+     if(scNow>0){burstConfetti();SFX.fanfare()}
+   }
  }
  const sb=$('#sst');sb.textContent=m;sb.className=bcls;
 
@@ -498,11 +564,14 @@ function sFrame(){
 
 function drag(e){
  if(!myName||(S.ph!=='think'&&S.ph!=='lobby'))return;
+ unlockAudio();
  const r=e.currentTarget.getBoundingClientRect();
  const nx=clamp((e.clientX-r.left)/r.width),ny=clamp((e.clientY-r.top)/r.height);
  meVel={vx:nx-me.x,vy:ny-me.y};
  me={x:nx,y:ny};
  meTrail.push([nx,ny]);if(meTrail.length>18)meTrail.shift();
+ const nz=S.q?zone(nx,ny,S.q.o.length):(nx<.5?(ny<.5?0:2):(ny<.5?1:3));
+ if(nz!==lastHoverZ){lastHoverZ=nz;SFX.zone(nz)}
  room.presence({x:me.x,y:me.y});
 }
 
@@ -526,12 +595,26 @@ function makeRoom(){
   on:(t,f)=>{(ls[t]=ls[t]||[]).push(f)},
   presence:p=>{Object.assign(mine,p);for(const k in mine)if(mine[k]===null)delete mine[k];send({k:'p',p:mine});return Promise.resolve()},
   peers:()=>peers,onPeers:f=>{pl.push(f)},
-  login:()=>new Promise(res=>{const ask=()=>{const pw=prompt('Teacher password');if(pw===null){res(false);return}pwv=pw;authCb=ok=>ok?res(true):ask();send({k:'auth',pw})};opened.then(ask)})}
+  login:()=>new Promise(res=>{
+    $('#boot').hidden=true;$('#tauth').hidden=false;
+    const inp=$('#tpw'),msg=$('#tmsg');
+    setTimeout(()=>inp.focus(),50);
+    $('#tform').onsubmit=e=>{
+      e.preventDefault();
+      const pw=inp.value;if(!pw)return;
+      pwv=pw;msg.textContent='';
+      authCb=ok=>{
+        if(ok){$('#tauth').hidden=true;res(true)}
+        else{msg.textContent='Wrong password. Try again.';inp.value='';inp.focus()}
+      };
+      opened.then(()=>send({k:'auth',pw}));
+    };
+  })}
 }
 
 /* ---------- Boot ---------- */
 (async()=>{
- isT=location.pathname==='/teacher';room=makeRoom();if(isT&&!(await room.login())){$('#boot').textContent='Wrong password. Reload the page to try again.';return}
+ isT=location.pathname==='/teacher';room=makeRoom();if(isT&&!(await room.login()))return;
  $('#boot').hidden=false;
  if(!room){$('#boot').textContent='Could not connect.';return}
  $('#boot').hidden=true;
@@ -542,7 +625,8 @@ function makeRoom(){
   setInterval(()=>{if(S.ph==='think'){const l=tEnd-Date.now();if(l<=0)lock();else{const t=$('#tm');if(t)t.textContent=Math.ceil(l/1000)+'s'}}const c=$('#cnt');if(c)c.textContent=students().length+' joined';if(++hb%4===0)push()},250);
   const loop=t=>{tFrame(t);requestAnimationFrame(loop)};requestAnimationFrame(loop);
  }else{
-  $('#sj').hidden=false;
+  $('#sj').hidden=false;syncMuteBtn();
+  $('#sndbtn').onclick=()=>{muted=!muted;try{localStorage.setItem('dq_mute',muted?'1':'0')}catch(e){}syncMuteBtn();if(!muted){unlockAudio();SFX.pop()}};
   $('#nm').oninput=e=>{$('#prevdot').style.background=col(e.target.value.trim()||'player')};
   room.on('st',m=>{if(m.data&&typeof m.data==='object'){S=Object.assign({ban:[],roster:[],sc:{},res:{},hist:[]},m.data);recv=Date.now();sSync()}});
   room.onPeers(()=>{if(!myName)sSync()});
