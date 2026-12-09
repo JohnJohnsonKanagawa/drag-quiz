@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drag Quiz</title>
+<meta name="claude:search" content="Classroom multiple-choice game. Students join on their phones, enter a name and drag a ball onto the answer they think is right. The teacher screen shows every ball live on a shared whiteboard field, then locks answers, shows a distribution, reveals the correct answer and a leaderboard. Similar to Kahoot or a go-stand-in-the-corner game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1b1f27;--mut:#6b7280;--line:#d9dde4;--pri:#3e63dd;--prifg:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14161a;--card:#1e2229;--fg:#eef0f4;--mut:#9aa3b2;--line:#323843;--pri:#6e8cf5;--prifg:#10131a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14161a;--card:#1e2229;--fg:#eef0f4;--mut:#9aa3b2;--line:#323843;--pri:#6e8cf5;--prifg:#10131a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,"Hiragino Sans","Yu Gothic",sans-serif}
+[hidden]{display:none!important}
+h1,h2{margin:.2em 0}h2{font-size:1.15rem}
+canvas{width:100%;aspect-ratio:1;display:block;border-radius:16px;border:1px solid var(--line);touch-action:none}
+input,textarea,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit}
+input[type=checkbox]{width:auto}
+label{display:block;margin:12px 0 4px;color:var(--mut);font-size:.85rem}
+button{font:inherit;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.pri{background:var(--pri);color:var(--prifg);border-color:var(--pri);font-weight:600;width:100%;margin-top:14px;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.mut{color:var(--mut)}.big{font-size:1.6rem;font-weight:700}
+.wrap{max-width:460px;margin:0 auto;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.rl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tgrid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px;align-items:start}
+.fw{width:min(100%,calc(100vh - 32px));justify-self:center}
+#tp{max-height:calc(100vh - 32px);overflow:auto}
+.qrbox{display:flex;gap:12px;align-items:flex-end}.qrbox img{width:110px;height:110px;border-radius:8px;background:#fff}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0}.bar i{display:block;height:22px;border-radius:6px;min-width:2px}
+.bar span{min-width:130px;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}
+@media(max-width:900px){.tgrid{grid-template-columns:1fr}.fw{width:100%}#tp{max-height:none}}
+</style>
+</head>
+<body>
+<div id="boot" class="wrap mut">Connecting…</div>
+
+<div id="tv" hidden><div class="tgrid"><div class="fw"><canvas id="tc"></canvas></div><div id="tp" class="card"></div></div></div>
+
+<div id="sj" class="wrap" hidden>
+<h1>Join the game</h1>
+<input id="nm" maxlength="14" placeholder="Your name" autocomplete="off">
+<div id="rl" class="rl"></div>
+<button id="jb" class="pri">Join</button>
+<p id="jm" class="mut"></p>
+</div>
+<div id="sp" class="wrap" hidden>
+<div class="top"><b id="sn"></b><span id="ss" class="mut"></span></div>
+<h2 id="sq">Waiting for the teacher…</h2>
+<div id="stm" class="big"></div>
+<canvas id="sc"></canvas>
+<p id="sst" class="big"></p>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const LET='ABCD',COL=['#e5484d','#3e63dd','#30a46c','#f5a623'];
+const SAMPLE="Which planet is closest to the Sun?\n*Mercury\nVenus\nEarth\nMars\n? Mercury orbits the Sun in just 88 days.\n\nHow many sides does a hexagon have?\n5\n*6\n? Hex- means six.\n\nWhich is the largest ocean?\nAtlantic\n*Pacific\nIndian\nArctic\n? The Pacific covers about a third of the globe.";
+let room=null,isT=false,S={ph:'lobby',qi:0,q:null,ans:null,rem:0,ban:[],roster:[],sc:{},res:{},n:0};
+let QS=[],tEnd=0,lockSnap=null,sel=null,tr={},disp={},lastBalls=[],hb=0;
+let cfg={url:location.origin+'/',secs:20,ros:'',qs:SAMPLE,vis:'anon'};
+let myName=null,me={x:.5,y:.5},recv=0,lastKey='',rlKey='';
+const clamp=v=>Math.min(1,Math.max(0,+v||0));
+const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return h};
+const col=n=>'hsl('+hue(n)+' 70% 55%)';
+const rad=n=>Math.max(.022,Math.min(.05,.055-n*.0007));
+function zone(x,y,n){if(Math.hypot(x-.5,y-.5)<.1)return -1;if(n==2)return x<.5?0:1;const z=(y<.5?0:2)+(x<.5?0:1);return z<n?z:-1}
+function wrap(c,t,x,y,mw,lh){const u=/\s/.test(t)?t.split(/(?<=\s)/):[...t];let l='',L=[];for(const p of u){if(l&&c.measureText(l+p).width>mw){L.push(l);l=p}else l+=p}L.push(l);L.slice(0,3).forEach((s,i)=>c.fillText(s.trim(),x,y+i*lh))}
+
+function drawField(cv,balls,o){
+ const dpr=devicePixelRatio||1,w=cv.clientWidth;if(!w)return;
+ if(cv.width!==Math.round(w*dpr))cv.width=cv.height=Math.round(w*dpr);
+ const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+ const cs=getComputedStyle(document.documentElement),fg=cs.getPropertyValue('--fg').trim(),mut=cs.getPropertyValue('--mut').trim(),bg=cs.getPropertyValue('--card').trim();
+ c.fillStyle=bg;c.fillRect(0,0,w,w);c.textAlign='center';
+ const q=o.q;
+ if(q){const n=q.o.length;for(let i=0;i<n;i++){
+  const r=n==2?[[0,0,.5,1],[.5,0,.5,1]][i]:[[0,0,.5,.5],[.5,0,.5,.5],[0,.5,.5,.5],[.5,.5,.5,.5]][i];
+  const dim=o.hi!=null&&o.hi!==i;
+  c.globalAlpha=dim?.07:(o.hi===i?.5:.2);c.fillStyle=COL[i];c.fillRect(r[0]*w+2,r[1]*w+2,r[2]*w-4,r[3]*w-4);
+  c.globalAlpha=dim?.35:1;c.fillStyle=fg;
+  const cx=(r[0]+r[2]/2)*w,cy=(r[1]+r[3]/2)*w,ox=(cx-w/2)*.35,oy=n==2?0:(cy-w/2)*.35;
+  c.font='700 '+w*.07+'px system-ui';c.fillText(LET[i],cx+ox,cy+oy-w*.03);
+  c.font='500 '+w*.034+'px system-ui,"Hiragino Sans","Yu Gothic",sans-serif';wrap(c,q.o[i],cx+ox,cy+oy+w*.02,w*.38,w*.042);c.globalAlpha=1}}
+ else{c.fillStyle=mut;c.font='600 '+w*.04+'px system-ui';c.fillText(o.msg||'',w/2,w*.3)}
+ c.setLineDash([6,6]);c.strokeStyle=mut;c.lineWidth=1.5;c.beginPath();c.arc(w/2,w/2,w*.1,0,7);c.stroke();c.setLineDash([]);
+ c.fillStyle=mut;c.font=w*.03+'px system-ui';c.fillText('undecided',w/2,w/2+w*.01);
+ const R=o.r*w;
+ if(o.trails)for(const b of balls){const t=tr[b.n];if(!t||t.length<2)continue;c.strokeStyle=b.col;c.globalAlpha=.45;c.lineWidth=2;c.beginPath();t.forEach((p,i)=>i?c.lineTo(p[0]*w,p[1]*w):c.moveTo(p[0]*w,p[1]*w));c.stroke();c.globalAlpha=1}
+ for(const b of balls){
+  const x=b.dx*w,y=(b.dy-(b.up||0))*w;
+  c.globalAlpha=b.a==null?1:b.a;c.fillStyle=b.col;c.beginPath();c.arc(x,y,R,0,7);c.fill();
+  c.lineWidth=b.me||b.sel?3:1.5;c.strokeStyle=b.me||b.sel?fg:bg;c.stroke();
+  if(o.names&&b.label){const f=Math.max(10,R*.8);c.font='600 '+f+'px system-ui,"Hiragino Sans","Yu Gothic",sans-serif';c.lineWidth=3;c.strokeStyle=bg;c.strokeText(b.n,x,y+R+f);c.fillStyle=fg;c.fillText(b.n,x,y+R+f)}
+  c.globalAlpha=1}
+}
+
+/* ---------- teacher ---------- */
+function students(){const m={};for(const p of room.peers()){const r=p.presence;if(p.kind!=='viewer'||r.s!==1||typeof r.n!=='string')continue;const n=r.n.slice(0,14);if(S.ban.includes(n))continue;if(!m[n]||p.updatedAt>m[n].u)m[n]={n,x:clamp(r.x),y:clamp(r.y),u:p.updatedAt}}return Object.values(m)}
+function parseQ(t){return t.split(/\n\s*\n/).map(b=>{const L=b.split('\n').map(s=>s.trim()).filter(Boolean);if(L.length<3)return null;let o=[],c=-1,ex='';for(const l of L.slice(1)){if(l[0]==='?'){ex=l.slice(1).trim();continue}if(o.length>=4)continue;const ok=l[0]==='*';o.push((ok?l.slice(1):l).trim());if(ok)c=o.length-1}return c<0||o.length<2?null:{t:L[0],o,c,ex}}).filter(Boolean)}
+function push(){if(!room)return;if(S.ph==='think')S.rem=Math.max(0,tEnd-Date.now());S.roster=S.ph==='lobby'?cfg.ros.split('\n').map(s=>s.trim().slice(0,14)).filter(Boolean):[];room.emit('st',S).catch(()=>{})}
+function start(){QS=parseQ(cfg.qs);if(!QS.length){$('#msg').textContent='Add at least one question: 2 to 4 choices, with the correct one marked *.';return}S.sc={};S.n=QS.length;goQ(0)}
+function goQ(i){S.qi=i;S.q={t:QS[i].t,o:QS[i].o};S.ans=null;S.res={};lockSnap=null;tr={};S.ph='think';tEnd=Date.now()+cfg.secs*1000;build();push()}
+function lock(){lockSnap={};const n=S.q.o.length;for(const s of students())lockSnap[s.n]={x:s.x,y:s.y,z:zone(s.x,s.y,n)};S.ph='lock';S.rem=0;build();push()}
+function reveal(){const c=QS[S.qi].c;S.res={};for(const[n,v]of Object.entries(lockSnap)){const ok=v.z===c?1:0;S.res[n]=(v.z+1)*2+ok;S.sc[n]=(S.sc[n]||0)+ok}S.ans={c,ex:QS[S.qi].ex};S.ph='rev';build();push()}
+function next(){if(S.qi+1<QS.length)goQ(S.qi+1);else{S.ph='end';S.res={};build();push()}}
+function reset(){S.ph='lobby';S.q=null;S.ans=null;S.res={};S.sc={};lockSnap=null;tr={};build();push()}
+function bars(){const n=S.q.o.length,cnt=Array(n+1).fill(0);const E=Object.values(lockSnap||{});for(const v of E)cnt[v.z<0?n:v.z]++;const T=Math.max(1,E.length);
+ return [...S.q.o.map((t,i)=>[LET[i]+'  '+t,cnt[i],COL[i],S.ans&&S.ans.c===i]),['No pick',cnt[n],'#8b93a1',false]].map(([t,k,cl,ok])=>'<div class="bar"><span style="font-weight:'+(ok?800:400)+'">'+(ok?'✓ ':'')+esc(t)+'</span><i style="width:'+(k/T*100*.55)+'%;background:'+cl+'"></i><b>'+k+'</b></div>').join('')}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function build(){
+ const P=$('#tp'),ph=S.ph;let h='';
+ if(ph==='lobby'){
+  P.innerHTML='<h2>Class setup</h2><div class="qrbox"><img id="qr" alt=""><div style="flex:1"><label style="margin-top:0">Student join link</label><input id="url"></div></div><p id="cnt" class="big"></p><label>Seconds per question</label><input id="secs" type="number" min="5" max="180"><label>Roster (optional, one name per line; students pick instead of typing)</label><textarea id="ros" rows="3"></textarea><label>Questions: blank line between questions, * marks the correct choice, a ? line is the explanation</label><textarea id="qs" rows="10"></textarea><label>While students are thinking, show balls as</label><select id="vis"><option value="anon">Anonymous dots</option><option value="names">Names</option><option value="hide">Hidden</option></select><button id="go" class="pri">Start game</button><p id="msg" class="mut"></p>';
+  $('#url').value=cfg.url;$('#secs').value=cfg.secs;$('#ros').value=cfg.ros;$('#qs').value=cfg.qs;$('#vis').value=cfg.vis;
+  const qr=()=>{try{const q=qrcode(0,'M');q.addData(cfg.url);q.make();$('#qr').src=q.createDataURL(4,2)}catch(e){}};qr();
+  $('#url').oninput=e=>{cfg.url=e.target.value;qr()};$('#secs').oninput=e=>cfg.secs=Math.max(5,+e.target.value||20);$('#ros').oninput=e=>{cfg.ros=e.target.value;push()};$('#qs').oninput=e=>cfg.qs=e.target.value;$('#vis').onchange=e=>cfg.vis=e.target.value;$('#go').onclick=start;return}
+ const q=S.q;
+ h='<div class="mut">Question '+(S.qi+1)+' of '+S.n+'</div><h2>'+esc(q?q.t:'')+'</h2>';
+ if(ph==='think')h+='<div id="tm" class="big"></div><p id="cnt" class="mut"></p><button id="b1" class="pri">Lock answers now</button>';
+ if(ph==='lock')h+='<h2>Where everyone landed</h2>'+bars()+'<button id="b1" class="pri">Reveal answer</button>';
+ if(ph==='rev')h+=bars()+(S.ans.ex?'<p>'+esc(S.ans.ex)+'</p>':'')+'<button id="b1" class="pri">'+(S.qi+1<S.n?'Next question':'Final scores')+'</button>';
+ if(ph==='end'){const L=Object.entries(S.sc).sort((a,b)=>b[1]-a[1]);h='<h2>Final scores</h2>'+(L.length?L.slice(0,15).map(([n,s],i)=>'<div class="row"><span>'+(i+1)+'. '+esc(n)+'</span><b>'+s+'</b></div>').join(''):'<p class="mut">No players.</p>')+'<button id="b1" class="pri">Back to lobby</button>'}
+ h+='<div id="selrow" class="mut" style="margin-top:14px"></div>';
+ P.innerHTML=h;$('#b1').onclick=ph==='think'?lock:ph==='lock'?reveal:ph==='rev'?next:reset;updSel()}
+function updSel(){const r=$('#selrow');if(!r)return;r.textContent='';if(!sel){r.textContent='Tip: click a ball to select it, then you can remove it.';return}
+ const b=document.createElement('button');b.textContent='Remove '+sel;b.onclick=()=>{S.ban.push(sel);if(lockSnap)delete lockSnap[sel];sel=null;updSel();push()};r.append(b)}
+function tFrame(t){
+ const ph=S.ph;let list;
+ if(ph==='lobby'||ph==='think'){list=students();for(const s of list){const a=tr[s.n]=tr[s.n]||[],l=a[a.length-1];if(!l||Math.hypot(l[0]-s.x,l[1]-s.y)>.01){a.push([s.x,s.y]);if(a.length>80)a.shift()}}}
+ else list=Object.entries(lockSnap||{}).map(([n,v])=>({n,x:v.x,y:v.y,z:v.z}));
+ const r=rad(list.length);
+ for(const s of list){const d=disp[s.n]||(disp[s.n]={x:s.x,y:s.y});d.x+=(s.x-d.x)*.25;d.y+=(s.y-d.y)*.25;s.dx=d.x;s.dy=d.y}
+ for(let k=0;k<4;k++)for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const a=list[i],b=list[j];let dx=b.dx-a.dx,dy=b.dy-a.dy,d=Math.hypot(dx,dy);if(d<2*r){if(d<1e-4){dx=Math.random()-.5;dy=Math.random()-.5;d=Math.hypot(dx,dy)}const p=(2*r-d)/2/d;a.dx-=dx*p;a.dy-=dy*p;b.dx+=dx*p;b.dy+=dy*p}}
+ const hidden=ph==='think'&&cfg.vis==='hide',anon=ph==='think'&&cfg.vis==='anon',c=S.ans?S.ans.c:null;
+ const balls=hidden?[]:list.map((s,i)=>{const o={n:s.n,dx:clamp(s.dx),dy:clamp(s.dy),col:anon?'#8b93a1':col(s.n),label:!anon,sel:s.n===sel};if(ph==='rev'){const ok=s.z===c;o.a=ok?1:.25;if(ok)o.up=Math.abs(Math.sin(t/170+i))*.03}return o});
+ lastBalls=balls;
+ drawField($('#tc'),balls,{q:S.q,r,hi:ph==='rev'?c:null,names:!anon,trails:ph==='lock'||ph==='rev',msg:ph==='end'?'Thanks for playing!':'Waiting for players to join…'});
+}
+
+/* ---------- student ---------- */
+function setP(){room.presence({n:myName,s:1,x:me.x,y:me.y})}
+function taken(n){return room.peers().some(p=>!p.isMe&&p.presence.s===1&&p.presence.n===n)}
+function join(n,auto){n=(n||'').trim().slice(0,14);if(!n)return;if(!auto&&taken(n)){$('#jm').textContent='That name is already in use.';return}myName=n;try{localStorage.setItem('kc_name',n)}catch(e){}setP();sSync()}
+function leave(msg){myName=null;room.presence({s:null,n:null});$('#jm').textContent=msg||'';sSync()}
+function sSync(){
+ if(myName&&S.ban.includes(myName))leave('You were removed by the teacher.');
+ const key=S.qi+':'+S.ph;if(myName&&S.ph==='think'&&key!==lastKey){me={x:.5,y:.5};setP()}lastKey=key;
+ $('#sj').hidden=!!myName;$('#sp').hidden=!myName;
+ const rk=JSON.stringify(S.roster)+room.peers().length;
+ if(!myName&&rk!==rlKey){rlKey=rk;const box=$('#rl');box.replaceChildren();for(const n of S.roster){const b=document.createElement('button');b.textContent=n;b.disabled=taken(n);b.onclick=()=>join(n);box.append(b)}$('#nm').hidden=S.roster.length>0;$('#jb').hidden=S.roster.length>0}
+ if(myName)sUpdate()}
+function sUpdate(){
+ if(!myName)return;const ph=S.ph;$('#sn').textContent=myName;$('#ss').textContent='Score '+(S.sc[myName]||0);
+ $('#sq').textContent=S.q?S.q.t:'Waiting for the teacher to start…';
+ const left=Math.max(0,(S.rem||0)-(Date.now()-recv));$('#stm').textContent=ph==='think'?Math.ceil(left/1000)+' s':'';
+ const v=S.res[myName];let m='';
+ if(ph==='lobby')m='Drag the ball around to warm up!';
+ if(ph==='think')m='Drag your ball onto your answer';
+ if(ph==='lock')m='Locked in. Waiting for the reveal…';
+ if(ph==='rev'){const ok=v&1;m=v==null?'No answer recorded.':ok?'Correct! 🎉':'Not this time. Answer: '+LET[S.ans.c]}
+ if(ph==='end')m='Final score: '+(S.sc[myName]||0);
+ $('#sst').textContent=m}
+function sFrame(){
+ if(!myName)return;const v=S.res[myName],wrong=S.ph==='rev'&&!(v&1);
+ drawField($('#sc'),[{n:myName,dx:me.x,dy:me.y,col:col(myName),me:1,a:wrong?.35:1,label:1}],{q:S.q,r:.06,hi:S.ph==='rev'&&S.ans?S.ans.c:null,names:true,msg:'Get ready…'})}
+function drag(e){if(!myName||(S.ph!=='think'&&S.ph!=='lobby'))return;const r=e.currentTarget.getBoundingClientRect();me={x:clamp((e.clientX-r.left)/r.width),y:clamp((e.clientY-r.top)/r.height)};room.presence({x:me.x,y:me.y})}
+
+
+function makeRoom(){
+ let ws,peers=[],pl=[],ls={},mine={},myId=null,pwv=null,authCb=null,openRes;
+ const opened=new Promise(r=>openRes=r);
+ const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+ const conn=()=>{ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+  ws.onopen=()=>{openRes();if(pwv)send({k:'auth',pw:pwv});if(Object.keys(mine).length)send({k:'p',p:mine})};
+  ws.onclose=()=>setTimeout(conn,1500);
+  ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}
+   if(d.k==='hi')myId=d.id;
+   else if(d.k==='auth'){if(authCb){const f=authCb;authCb=null;f(d.ok)}}
+   else if(d.k==='e'){(ls[d.t]||[]).forEach(f=>f({data:d.d}))}
+   else if(d.k==='peers'){const old=new Set(peers.map(p=>p.peer));
+    peers=d.list.map(p=>({peer:p.id,kind:'viewer',isMe:p.id===myId,presence:p.presence,updatedAt:p.u}));
+    const joined=peers.filter(p=>!old.has(p.peer));pl.forEach(f=>f({peers,joined}))}}};
+ conn();
+ return{
+  emit:(t,d)=>{send({k:'e',t,d});return Promise.resolve()},
+  on:(t,f)=>{(ls[t]=ls[t]||[]).push(f)},
+  presence:p=>{Object.assign(mine,p);for(const k in mine)if(mine[k]===null)delete mine[k];send({k:'p',p:mine});return Promise.resolve()},
+  peers:()=>peers,onPeers:f=>{pl.push(f)},
+  login:()=>new Promise(res=>{const ask=()=>{const pw=prompt('Teacher password');if(pw===null){res(false);return}pwv=pw;authCb=ok=>ok?res(true):ask();send({k:'auth',pw})};opened.then(ask)})}
+}
+/* ---------- boot ---------- */
+(async()=>{
+ isT=location.pathname==='/teacher';room=makeRoom();if(isT&&!(await room.login())){$('#boot').textContent='Wrong password. Reload the page to try again.';return}
+ $('#boot').hidden=false;
+ if(!room){$('#boot').textContent='Could not connect.';return}
+ $('#boot').hidden=true;
+ if(isT){
+  $('#tv').hidden=false;build();
+  $('#tc').addEventListener('pointerdown',e=>{const r=e.target.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height,R=rad(lastBalls.length)*1.6;let best=null,bd=R;for(const b of lastBalls){const d=Math.hypot(b.dx-x,b.dy-y);if(d<bd){bd=d;best=b.n}}sel=best;updSel()});
+  room.onPeers(ch=>{if(ch.joined.length)push()});
+  setInterval(()=>{if(S.ph==='think'){const l=tEnd-Date.now();if(l<=0)lock();else{const t=$('#tm');if(t)t.textContent=Math.ceil(l/1000)}}const c=$('#cnt');if(c)c.textContent=students().length+' joined';if(++hb%4===0)push()},250);
+  const loop=t=>{tFrame(t);requestAnimationFrame(loop)};requestAnimationFrame(loop);
+ }else{
+  $('#sj').hidden=false;
+  room.on('st',m=>{if(m.data&&typeof m.data==='object'){S=Object.assign({ban:[],roster:[],sc:{},res:{}},m.data);recv=Date.now();sSync()}});
+  room.onPeers(()=>{if(!myName)sSync()});
+  $('#jb').onclick=()=>join($('#nm').value);$('#nm').onkeydown=e=>{if(e.key==='Enter')join($('#nm').value)};
+  const c=$('#sc');c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);drag(e)});c.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')drag(e)});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&myName)setP()});
+  let saved=null;try{saved=localStorage.getItem('kc_name')}catch(e){}
+  if(saved)join(saved,true);
+  setInterval(sUpdate,250);
+  const loop=()=>{sFrame();requestAnimationFrame(loop)};requestAnimationFrame(loop);
+ }
+})();
+</script>
+</body>
+</html>
