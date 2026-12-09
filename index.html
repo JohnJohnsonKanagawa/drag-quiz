@@ -151,6 +151,17 @@ const rad=n=>Math.max(.017,Math.min(.048,.052-n*.00068));
 function zone(x,y,n){if(Math.hypot(x-.5,y-.5)<.1)return -1;if(n==2)return x<.5?0:1;const z=(y<.5?0:2)+(x<.5?0:1);return z<n?z:-1}
 function wrap(c,t,x,y,mw,lh){const u=/\s/.test(t)?t.split(/(?<=\s)/):[...t];let l='',L=[];for(const p of u){if(l&&c.measureText(l+p).width>mw){L.push(l);l=p}else l+=p}L.push(l);L.slice(0,3).forEach((s,i)=>c.fillText(s.trim(),x,y+i*lh))}
 
+function rrect(c,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+
 /* ---------- Web Audio Sound FX (Student Screen) ---------- */
 let actx=null,muted=false;
 try{muted=localStorage.getItem('dq_mute')==='1'}catch(e){}
@@ -224,23 +235,22 @@ function drawPodium(cv,topList,totalQ,t){
   const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
   const cs=getComputedStyle(document.documentElement),fg=cs.getPropertyValue('--fg').trim(),mut=cs.getPropertyValue('--mut').trim(),bg=cs.getPropertyValue('--card').trim();
 
-  // Warm festive radial backdrop
   c.fillStyle=bg;c.fillRect(0,0,w,w);
   const g=c.createRadialGradient(w*.5,w*.32,w*.04,w*.5,w*.45,w*.68);
-  g.addColorStop(0,'rgba(245,158,11,0.24)');
-  g.addColorStop(.55,'rgba(124,58,237,0.12)');
+  g.addColorStop(0,'rgba(245,158,11,0.28)');
+  g.addColorStop(.55,'rgba(124,58,237,0.14)');
   g.addColorStop(1,'rgba(0,0,0,0)');
   c.fillStyle=g;c.fillRect(0,0,w,w);
 
   // Rotating sunburst rays behind #1
   c.save();c.translate(w*.5,w*.35);c.rotate(t/7000);
-  c.fillStyle='rgba(245,158,11,0.08)';
+  c.fillStyle='rgba(245,158,11,0.1)';
   for(let i=0;i<12;i++){
     c.rotate(Math.PI/6);c.beginPath();c.moveTo(0,0);c.lineTo(-w*.06,-w*.7);c.lineTo(w*.06,-w*.7);c.closePath();c.fill();
   }
   c.restore();
 
-  // Floating animated confetti streamers
+  // Animated confetti streamers
   const confCols=['#ef4444','#3b82f6','#10b981','#f59e0b','#8b5cf6','#ec4899'];
   for(let i=0;i<36;i++){
     const cx=((i*73+Math.sin(t/900+i)*18)%100)/100*w;
@@ -257,7 +267,7 @@ function drawPodium(cv,topList,totalQ,t){
 
   if(!topList.length){
     c.fillStyle=mut;c.font='600 '+w*.04+'px "Fredoka",system-ui';
-    c.fillText('No scores recorded yet!',w*.5,w*.5);
+    c.fillText('No players recorded in this round.',w*.5,w*.5);
     return;
   }
 
@@ -284,17 +294,15 @@ function drawPodium(cv,topList,totalQ,t){
     const r=Math.min(colW*.34,rankIdx===0?w*.062:w*.048);
     const by=topY-r-w*.022-bounce;
 
-    // Pedestal block
     c.save();
     c.fillStyle=pedCols[rankIdx];
     c.globalAlpha=.92;
-    c.beginPath();c.roundRect(x,topY,colW,ph,[14,14,6,6]);c.fill();
+    rrect(c,x,topY,colW,ph,14);c.fill();
     c.globalAlpha=1;
     c.lineWidth=2.5;c.strokeStyle='rgba(255,255,255,0.45)';
-    c.beginPath();c.roundRect(x,topY,colW,ph,[14,14,6,6]);c.stroke();
+    rrect(c,x,topY,colW,ph,14);c.stroke();
     c.restore();
 
-    // Rank & score on pedestal
     c.fillStyle='#ffffff';
     c.font='700 '+w*(rankIdx===0?.052:.04)+'px "Fredoka",system-ui';
     c.fillText('#'+(rankIdx+1),cx,topY+w*.055);
@@ -303,7 +311,6 @@ function drawPodium(cv,topList,totalQ,t){
       c.fillText(score+'/'+totalQ,cx,baseY-w*.022);
     }
 
-    // Squishy character ball above pedestal
     const stretch=1+bounce/(w*.08);
     const perp=1/Math.sqrt(stretch);
     c.save();
@@ -316,11 +323,9 @@ function drawPodium(cv,topList,totalQ,t){
     c.beginPath();c.ellipse(0,0,r*perp,r*stretch,0,0,Math.PI*2);c.stroke();
     c.restore();
 
-    // Crown / medal above ball
     c.font=(rankIdx===0?w*.062:w*.042)+'px system-ui';
     c.fillText(medals[rankIdx],cx,by-r-w*.014);
 
-    // Player name tag
     const nf=Math.max(12,w*(rankIdx===0?.035:.029));
     c.font='800 '+nf+'px "Noto Sans JP",system-ui,sans-serif';
     c.lineWidth=4;c.strokeStyle=bg;c.strokeText(name,cx,by+r+nf*.95);
@@ -342,10 +347,10 @@ function drawField(cv,balls,o){
   const active=o.activeZ===i;
   c.globalAlpha=dim?.07:(o.hi===i?.48:(active?.34:.19));
   c.fillStyle=COL[i];
-  c.beginPath();c.roundRect(r[0]*w+4,r[1]*w+4,r[2]*w-8,r[3]*w-8,14);c.fill();
+  rrect(c,r[0]*w+4,r[1]*w+4,r[2]*w-8,r[3]*w-8,14);c.fill();
   if(active||o.hi===i){
     c.globalAlpha=dim?.2:.85;c.lineWidth=3.5;c.strokeStyle=COL[i];
-    c.beginPath();c.roundRect(r[0]*w+5,r[1]*w+5,r[2]*w-10,r[3]*w-10,14);c.stroke();
+    rrect(c,r[0]*w+5,r[1]*w+5,r[2]*w-10,r[3]*w-10,14);c.stroke();
   }
   c.globalAlpha=dim?.35:1;c.fillStyle=fg;
   const cx=(r[0]+r[2]/2)*w,cy=(r[1]+r[3]/2)*w,ox=(cx-w/2)*.34,oy=n==2?0:(cy-w/2)*.34;
@@ -440,6 +445,12 @@ function students(){const m={};for(const p of room.peers()){const r=p.presence;i
 function parseQ(t){return t.split(/\n\s*\n/).map(b=>{const L=b.split('\n').map(s=>s.trim()).filter(Boolean);if(L.length<3)return null;let o=[],c=-1,ex='';for(const l of L.slice(1)){if(l[0]==='?'){ex=l.slice(1).trim();continue}if(o.length>=4)continue;const ok=l[0]==='*';o.push((ok?l.slice(1):l).trim());if(ok)c=o.length-1}return c<0||o.length<2?null:{t:L[0],o,c,ex}}).filter(Boolean)}
 function push(){if(!room)return;if(S.ph==='think')S.rem=Math.max(0,tEnd-Date.now());S.roster=S.ph==='lobby'?cfg.ros.split('\n').map(s=>s.trim().slice(0,14)).filter(Boolean):[];room.emit('st',S).catch(()=>{})}
 
+function rankedScores(){
+  const merged=Object.assign({},S.sc);
+  for(const s of students())if(!(s.n in merged))merged[s.n]=0;
+  return Object.entries(merged).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+}
+
 function teacherRenamePlayer(oldName){
   if(!oldName)return;
   const raw=prompt('Rename "'+oldName+'" to:',oldName);
@@ -449,7 +460,6 @@ function teacherRenamePlayer(oldName){
   if(students().some(s=>s.n===newName)||newName in S.sc){
     alert('That name is already taken.');return;
   }
-  // Transfer score, current round results, lock snapshot, trails, and question history
   if(oldName in S.sc){S.sc[newName]=S.sc[oldName];delete S.sc[oldName]}
   if(oldName in S.res){S.res[newName]=S.res[oldName];delete S.res[oldName]}
   if(lockSnap&&oldName in lockSnap){lockSnap[newName]=lockSnap[oldName];delete lockSnap[oldName]}
@@ -477,7 +487,7 @@ function start(){
   let parsed=parseQ(cfg.qs);
   if(!parsed.length){$('#msg').textContent='Add at least one question (or upload an Excel file).';return}
   if(cfg.maxQ>0&&parsed.length>cfg.maxQ)parsed=parsed.slice(0,cfg.maxQ);
-  QS=parsed;S.sc={};S.hist=[];S.n=QS.length;inspectPlayer=null;sel=null;goQ(0);
+  QS=parsed;S.sc={};for(const s of students())S.sc[s.n]=0;S.hist=[];S.n=QS.length;inspectPlayer=null;sel=null;goQ(0);
 }
 function goQ(i){S.qi=i;S.q={t:QS[i].t,o:QS[i].o};S.ans=null;S.res={};lockSnap=null;tr={};S.ph='think';tEnd=Date.now()+cfg.secs*1000;build();push()}
 function lock(){lockSnap={};const n=S.q.o.length;for(const s of students())lockSnap[s.n]={x:s.x,y:s.y,z:zone(s.x,s.y,n)};S.ph='lock';S.rem=0;build();push()}
@@ -485,6 +495,7 @@ function reveal(){
   const qObj=QS[S.qi],c=qObj.c;
   S.res={};
   const picks={};
+  for(const s of students())if(!(s.n in S.sc))S.sc[s.n]=0;
   for(const[n,v]of Object.entries(lockSnap)){
     const ok=v.z===c?1:0;
     S.res[n]=(v.z+1)*2+ok;
@@ -495,7 +506,13 @@ function reveal(){
   S.hist[S.qi]={q:qObj.t,o:qObj.o,c,ex:qObj.ex,p:picks};
   S.ph='rev';build();push();
 }
-function next(){if(S.qi+1<QS.length)goQ(S.qi+1);else{S.ph='end';S.q=null;S.ans=null;S.res={};sel=null;build();push()}}
+function next(){
+  if(S.qi+1<QS.length)goQ(S.qi+1);
+  else{
+    for(const s of students())if(!(s.n in S.sc))S.sc[s.n]=0;
+    S.ph='end';S.q=null;S.ans=null;S.res={};sel=null;build();push();burstConfetti();
+  }
+}
 function reset(){S.ph='lobby';S.q=null;S.ans=null;S.res={};S.sc={};S.hist=[];S.ban=[];S.ren={};lockSnap=null;tr={};inspectPlayer=null;sel=null;build();push()}
 function bars(){const n=S.q.o.length,cnt=Array(n+1).fill(0);const E=Object.values(lockSnap||{});for(const v of E)cnt[v.z<0?n:v.z]++;const T=Math.max(1,E.length);
  return [...S.q.o.map((t,i)=>[LET[i]+'  '+t,cnt[i],COL[i],S.ans&&S.ans.c===i]),['No pick',cnt[n],'#8b93a1',false]].map(([t,k,cl,ok])=>'<div class="bar"><span style="font-weight:'+(ok?800:400)+'">'+(ok?'✓ ':'')+esc(t)+'</span><i style="width:'+(k/T*100*.55)+'%;background:'+cl+'"></i><b>'+k+'</b></div>').join('')}
@@ -562,7 +579,7 @@ function build(){
  if(ph==='lock')h+='<h2>Where everyone landed</h2>'+bars()+'<button id="b1" class="pri">Reveal answer</button>';
  if(ph==='rev')h+=bars()+(S.ans.ex?'<p>'+esc(S.ans.ex)+'</p>':'')+'<button id="b1" class="pri">'+(S.qi+1<S.n?'Next question':'Top Players 🏆')+'</button>';
  if(ph==='end'){
-   const L=Object.entries(S.sc).sort((a,b)=>b[1]-a[1]);
+   const L=rankedScores();
    const medals=['🥇','🥈','🥉'];
    h='<h2>Full Leaderboard</h2><div class="mut" style="font-size:.82rem;margin-bottom:6px">Click any student to inspect answers or manage</div>'
      +(L.length?L.map(([n,s],i)=>'<div class="row click" data-pn="'+esc(n)+'"><span>'+(medals[i]||((i+1)+'.'))+' '+esc(n)+'</span><b>'+s+' / '+S.n+'</b></div>').join(''):'<p class="mut">No players.</p>');
@@ -626,7 +643,7 @@ function updLobbyRosterChips(){
 function tFrame(t){
  const ph=S.ph;
  if(ph==='end'){
-   const top5=Object.entries(S.sc).sort((a,b)=>b[1]-a[1]).slice(0,5);
+   const top5=rankedScores().slice(0,5);
    lastBalls=[];
    drawPodium($('#tc'),top5,S.n,t);
    return;
@@ -682,7 +699,6 @@ function leave(msg,clearSaved=false){
 function studentRenameSelf(){
   if(!myName)return;
   if(S.roster&&S.roster.length>0){
-    // Roster mode: return to roster picker so they can pick another name
     leave('Pick your name below:',true);
     return;
   }
