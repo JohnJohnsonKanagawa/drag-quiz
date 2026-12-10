@@ -601,6 +601,7 @@ function build(){
  if(ph!=='end')h+='<label>While thinking, show balls as</label><select id="vis2"><option value="anon">Anonymous squishy dots</option><option value="names">Names</option><option value="hide">Hidden</option></select>';
  h+='<div id="selrow" class="mut" style="margin-top:14px"></div>';
  P.innerHTML=h;$('#b1').onclick=ph==='think'?lock:ph==='lock'?reveal:ph==='rev'?next:reset;
+ const v2=$('#vis2');if(v2){v2.value=cfg.vis;v2.onchange=e=>cfg.vis=e.target.value}
  if(ph==='end'){
    P.querySelectorAll('[data-pn]').forEach(el=>el.onclick=()=>{inspectPlayer=el.getAttribute('data-pn');build()});
    const ci=$('#closeins');if(ci)ci.onclick=()=>{inspectPlayer=null;build()};
