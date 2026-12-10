@@ -598,6 +598,7 @@ function build(){
    }
    h+='<button id="b1" class="pri">Back to lobby</button>';
  }
+ if(ph!=='end')h+='<label>While thinking, show balls as</label><select id="vis2"><option value="anon">Anonymous squishy dots</option><option value="names">Names</option><option value="hide">Hidden</option></select>';
  h+='<div id="selrow" class="mut" style="margin-top:14px"></div>';
  P.innerHTML=h;$('#b1').onclick=ph==='think'?lock:ph==='lock'?reveal:ph==='rev'?next:reset;
  if(ph==='end'){
